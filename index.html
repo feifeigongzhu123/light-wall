@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>灯墙 · 应援灯 / 弹幕墙</title>
+<script>
+/* 依赖按 CDN 顺序串行加载；任一成功即可，全部失败才报错。 */
+window.__loadScript = function (urls, timeoutMs) {
+  timeoutMs = timeoutMs || 8000;
+  return new Promise(function (resolve, reject) {
+    var i = 0;
+    function tryNext() {
+      if (i >= urls.length) { reject(new Error('all cdn failed')); return; }
+      var url = urls[i++];
+      var done = false;
+      var s = document.createElement('script');
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        s.remove();
+        tryNext();
+      }, timeoutMs);
+      s.async = true;
+      s.src = url;
+      s.onload = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(url);
+      };
+      s.onerror = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s.remove();
+        tryNext();
+      };
+      document.head.appendChild(s);
+    }
+    tryNext();
+  });
+};
+</script>
+<style>
+  :root { color-scheme: dark; --sat: env(safe-area-inset-top, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    background: #000; color: #e8e8ea; overflow: hidden;
+    font: 15px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  input, textarea, select { user-select: auto; -webkit-user-select: auto; }
+  [hidden] { display: none !important; }
+
+  /* ---------- 观众舞台 ---------- */
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #000; }
+  #lightBg {
+    position: absolute; inset: 0; background: #000;
+    transform: translateZ(0); will-change: filter, background-color;
+  }
+  #flash {
+    position: absolute; inset: 0; background: #fff; opacity: 0;
+    pointer-events: none; will-change: opacity; z-index: 35;
+  }
+  #danLayer {
+    position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 30;
+  }
+  #danLayer span {
+    position: absolute; left: 0; top: 0; white-space: nowrap;
+    font-weight: 700; color: #fff; will-change: transform;
+    text-shadow: 0 1px 2px #000, 0 0 8px rgba(0,0,0,.9);
+  }
+  #offlineHint {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    color: rgba(255,255,255,.75); font-size: 14px; text-align: center; line-height: 1.8;
+    pointer-events: none; z-index: 40;
+  }
+  #statusPill {
+    position: fixed; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
+    font-size: 12px; color: #fff; background: rgba(0,0,0,.45);
+    padding: 3px 10px; border-radius: 999px; z-index: 45;
+    transition: opacity .4s; max-width: 76vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #sendBtn {
+    position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
+    z-index: 46; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55);
+    color: #fff; font-size: 15px; padding: 12px 18px; border-radius: 999px;
+    backdrop-filter: blur(6px); cursor: pointer; transition: opacity .4s;
+  }
+  body.idle #sendBtn, body.idle #statusPill { opacity: 0; pointer-events: none; }
+
+  /* ---------- 发弹幕面板 ---------- */
+  #sendPanel {
+    position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end;
+    background: rgba(0,0,0,.55); padding: 16px;
+  }
+  #sendPanel .box {
+    width: 100%; background: #12141c; border: 1px solid #23262f; border-radius: 16px;
+    padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  #sendPanel h3 { margin: 0 0 10px; font-size: 15px; }
+  .frow { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .frow label { color: #c7cad1; font-size: 14px; }
+  .btn {
+    appearance: none; border: 1px solid #2c3040; background: #171a24; color: #fff;
+    border-radius: 12px; padding: 12px 16px; font-size: 15px; cursor: pointer;
+  }
+  .btn.primary { background: #2b5dd7; border-color: #2b5dd7; font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .btn.wide { width: 100%; }
+  .btnRow { display: flex; gap: 10px; }
+  .btnRow .btn { flex: 1; }
+  input[type=text] {
+    width: 100%; background: #0e1015; border: 1px solid #2a2e39; color: #fff;
+    border-radius: 10px; padding: 12px; font-size: 17px;
+  }
+
+  /* ---------- 角色选择 ---------- */
+  #choose {
+    position: fixed; inset: 0; z-index: 50; padding: 24px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: radial-gradient(120% 120% at 50% 0%, #1a1030 0%, #000 70%);
+  }
+  #choose h1 { font-size: 28px; margin: 0; letter-spacing: 6px; }
+  #choose .sub { color: #9aa0a6; margin: 0; font-size: 13px; line-height: 1.8; }
+  .roleBtns { display: flex; gap: 14px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+  .roleBtn {
+    appearance: none; border: 1px solid #2c2f3a; background: #12141c; color: #fff;
+    font-size: 17px; padding: 16px 20px; border-radius: 16px; min-width: 142px; cursor: pointer;
+  }
+  .roleBtn small { display: block; color: #9aa0a6; font-size: 12px; margin-top: 6px; font-weight: 400; }
+  #joinRow { display: flex; gap: 8px; margin-top: 4px; }
+  #roomInput {
+    width: 168px; background: #0e1015; border: 1px solid #2a2e39; color: #fff;
+    border-radius: 10px; padding: 10px; font-size: 19px; text-align: center; letter-spacing: 4px;
+  }
+  #netLine { color: #6b7078; font-size: 12px; min-height: 18px; }
+
+  /* ---------- 主控面板 ---------- */
+  #hostUI {
+    position: fixed; inset: 0; z-index: 60; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: #0b0c10; padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  #hostUI.asOverlay { background: rgba(8,9,12,.95); }
+  .card { background: #12141c; border: 1px solid #23262f; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; color: #9aa0a6; font-weight: 600; letter-spacing: 1px; }
+  #roomBox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #roomCode { font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #ffd21f; font-variant-numeric: tabular-nums; }
+  #linkBox { font-size: 12.5px; color: #9aa0a6; word-break: break-all; margin-top: 10px; line-height: 1.6; }
+  #qrBox { text-align: center; margin-top: 10px; min-height: 8px; }
+  #qrBox img, #qrBox canvas { width: 124px; height: 124px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 8px; }
+  #netDot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #888; margin-right: 6px; }
+  #netDot.ok { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
+  #netDot.bad { background: #ff6b6b; box-shadow: 0 0 6px #ff6b6b; }
+  .modeBtns { display: flex; gap: 10px; }
+  .modeBtns .btn { flex: 1; }
+  .modeBtns .btn.on { background: #2b5dd7; border-color: #2b5dd7; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .chip {
+    width: 40px; height: 40px; border-radius: 50%; border: 2px solid #2a2e39;
+    cursor: pointer; padding: 0;
+  }
+  .chip.on { border-color: #fff; box-shadow: 0 0 0 2px #4f8cff; }
+  input[type=range] { flex: 1; min-width: 110px; accent-color: #4f8cff; }
+  select { background: #0e1015; color: #fff; border: 1px solid #2a2e39; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+  input[type=color] { width: 36px; height: 32px; border: none; background: none; padding: 0; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #4f8cff; }
+  .val { color: #9aa0a6; font-size: 13px; min-width: 62px; text-align: right; }
+  .hint { color: #8b909a; font-size: 12px; line-height: 1.7; margin: 8px 0 0; }
+  #flashBtn { background: #fff; color: #111; border-color: #fff; font-weight: 700; }
+  #hostGear {
+    position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 65;
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid #2c3040;
+    background: rgba(23,26,36,.9); color: #fff; font-size: 20px; display: none; cursor: pointer;
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 80;
+    transform: translateX(-50%) translateY(10px); background: rgba(30,34,46,.96);
+    border: 1px solid #333a4a; color: #fff; padding: 10px 16px; border-radius: 999px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    max-width: 86vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+  <!-- ========== 观众舞台 ========== -->
+  <div id="stage" hidden>
+    <div id="lightBg"></div>
+    <div id="danLayer"></div>
+    <div id="flash"></div>
+    <div id="offlineHint" hidden></div>
+  </div>
+  <div id="statusPill" hidden></div>
+  <button id="sendBtn" hidden>发弹幕</button>
+
+  <div id="sendPanel" hidden>
+    <div class="box">
+      <h3>发一条弹幕</h3>
+      <input id="danInputA" type="text" maxlength="40" placeholder="说点什么…" autocomplete="off" enterkeyhint="send">
+      <div class="btnRow" style="margin-top:10px;">
+        <button class="btn primary" id="danSendA">发送</button>
+        <button class="btn ghost" id="danCloseA">关闭</button>
+      </div>
+      <div class="hint">发送后会出现在全场每台手机的弹幕墙上。</div>
+    </div>
+  </div>
+
+  <!-- ========== 角色选择 ========== -->
+  <div id="choose">
+    <h1>灯墙</h1>
+    <p class="sub">全场手机一起亮 · 一起闪 · 一起刷弹幕<br>无需电脑 · 各手机联网即可</p>
+    <div class="roleBtns">
+      <button class="roleBtn" id="btnHost">主控<small>控制颜色 / 节奏 / 弹幕</small></button>
+      <button class="roleBtn" id="btnAud">观众<small>举灯 · 发弹幕</small></button>
+    </div>
+    <div id="joinRow" hidden>
+      <input id="roomInput" maxlength="6" inputmode="numeric" placeholder="房间号" autocomplete="off">
+      <button class="btn primary" id="btnJoin">加入</button>
+    </div>
+    <div id="netLine">选择身份后开始</div>
+  </div>
+
+  <!-- ========== 主控面板 ========== -->
+  <div id="hostUI" hidden>
+    <div class="card">
+      <h3><span id="netDot"></span><span id="netText">尚未连接</span></h3>
+      <div id="roomBox">
+        <span id="roomCode">------</span>
+        <span style="color:#6b7078;font-size:12px;">观众扫码或输号加入</span>
+        <span id="audCount" style="margin-left:auto;color:#2ecc71;font-size:13px;">0 盏</span>
+      </div>
+      <div id="linkBox"></div>
+      <div id="qrBox"></div>
+      <div class="btnRow" style="margin-top:12px;">
+        <button class="btn ghost" id="copyBtn">复制链接</button>
+        <button class="btn ghost" id="endBtn" style="color:#ff8b8b;border-color:#4a2a2a;">结束</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>模式</h3>
+      <div class="modeBtns">
+        <button class="btn on" id="modeLight">应援灯</button>
+        <button class="btn" id="modeDan">弹幕墙</button>
+      </div>
+      <div class="hint">应援灯：全场同色、同步呼吸/闪烁。弹幕墙：黑底滚动弹幕。</div>
+    </div>
+
+    <div class="card" id="lightCard">
+      <h3>颜色</h3>
+      <div class="chips" id="colors">
+        <button class="chip" data-c="#ffffff" style="background:#ffffff"></button>
+        <button class="chip" data-c="#ff2d2d" style="background:#ff2d2d"></button>
+        <button class="chip" data-c="#ff8a00" style="background:#ff8a00"></button>
+        <button class="chip" data-c="#ffd21f" style="background:#ffd21f"></button>
+        <button class="chip" data-c="#37ff8b" style="background:#37ff8b"></button>
+        <button class="chip" data-c="#7df9ff" style="background:#7df9ff"></button>
+        <button class="chip" data-c="#4f8cff" style="background:#4f8cff"></button>
+        <button class="chip" data-c="#b56cff" style="background:#b56cff"></button>
+        <button class="chip" data-c="#ff5fa2" style="background:#ff5fa2"></button>
+      </div>
+      <div class="frow">
+        <label>自定义</label>
+        <input type="color" id="colorPick" value="#ff2d2d">
+      </div>
+      <div class="frow">
+        <label>效果</label>
+        <select id="effectSel">
+          <option value="steady">常亮</option>
+          <option value="breathe">呼吸</option>
+          <option value="flash">闪烁</option>
+          <option value="wave">波浪（按屏号）</option>
+          <option value="rainbow">彩虹流动</option>
+          <option value="twinkle">随机闪</option>
+          <option value="beat">跟节拍</option>
+        </select>
+      </div>
+      <div class="frow">
+        <label>速度</label>
+        <input type="range" id="speed" min="30" max="300" step="5" value="100">
+        <span class="val" id="speedVal">1.0×</span>
+      </div>
+      <div class="frow">
+        <label>节拍</label>
+        <input type="range" id="bpm" min="50" max="200" step="1" value="120">
+        <span class="val" id="bpmVal">120 BPM</span>
+      </div>
+      <div class="frow">
+        <label>亮度</label>
+        <input type="range" id="bri" min="15" max="100" step="1" value="100">
+        <span class="val" id="briVal">100%</span>
+      </div>
+      <div class="btnRow" style="margin-top:10px;">
+        <button class="btn" id="flashBtn">全场闪</button>
+        <button class="btn ghost" id="blackBtn">关灯</button>
+        <button class="btn ghost" id="onBtn">亮起</button>
+      </div>
+    </div>
+
+    <div class="card" id="danCard">
+      <h3>弹幕</h3>
+      <input id="danInputH" type="text" maxlength="40" placeholder="发一条弹幕 / 公告…" autocomplete="off">
+      <div class="btnRow" style="margin-top:10px;">
+        <button class="btn primary" id="danSendH">发送</button>
+        <button class="btn ghost" id="danClearH">清空</button>
+      </div>
+      <div class="hint">观众点右下角「发弹幕」也能发；每条最长 40 字。</div>
+    </div>
+
+    <div class="card">
+      <h3>其他</h3>
+      <div class="frow">
+        <label style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="hostAlso">本机也显示
+        </label>
+        <button class="btn ghost" id="hidePanelBtn" hidden style="margin-left:auto;">收起面板</button>
+      </div>
+      <div class="hint">勾选后可收起面板，把主控手机也当一盏灯/一块弹幕屏。</div>
+    </div>
+  </div>
+
+  <button id="hostGear">⚙</button>
+  <div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const now = () => Date.now();
+const rnd = (n) => Math.random().toString(36).slice(2, 2 + n);
+const mod = (n, m) => ((n % m) + m) % m;
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+const els = {};
+['stage', 'lightBg', 'danLayer', 'flash', 'offlineHint', 'statusPill', 'sendBtn',
+ 'sendPanel', 'danInputA', 'danSendA', 'danCloseA',
+ 'choose', 'btnHost', 'btnAud', 'joinRow', 'roomInput', 'btnJoin', 'netLine',
+ 'hostUI', 'netDot', 'netText', 'roomCode', 'audCount', 'linkBox', 'qrBox',
+ 'copyBtn', 'endBtn', 'modeLight', 'modeDan', 'lightCard', 'colors', 'colorPick',
+ 'effectSel', 'speed', 'speedVal', 'bpm', 'bpmVal', 'bri', 'briVal',
+ 'flashBtn', 'blackBtn', 'onBtn', 'danInputH', 'danSendH', 'danClearH',
+ 'hostAlso', 'hidePanelBtn', 'hostGear', 'toast'].forEach((id) => { els[id] = $(id); });
+
+const MQTT_CDNS = [
+  'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
+];
+const QR_CDNS = [
+  'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js',
+  'https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js',
+  'https://cdn.bootcdn.net/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+];
+
+let toastTimer = null;
+function toast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 1800);
+}
+
+/* =========================================================
+   身份 / 路由
+   ========================================================= */
+const qs = new URLSearchParams(location.search);
+const cleanRoom = (v) => String(v == null ? '' : v).replace(/\D/g, '').slice(0, 6);
+const cleanId = (v) => String(v == null ? '' : v).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+
+let mode = (qs.get('mode') === 'host' || qs.get('mode') === 'aud') ? qs.get('mode') : null;
+let room = cleanRoom(qs.get('room'));
+if (mode === 'aud' && room.length < 4) { mode = null; room = ''; }
+
+let myId = cleanId(qs.get('did'));
+if (!myId) { try { myId = cleanId(localStorage.getItem('lw_id')); } catch (e) {} }
+if (!myId) {
+  myId = 'u' + now().toString(36) + rnd(5);
+  try { localStorage.setItem('lw_id', myId); } catch (e) {}
+}
+const SID = 's' + now().toString(36) + rnd(4);
+
+function enterRoom(r, m) {
+  const u = new URL(location.href);
+  u.search = '';
+  u.searchParams.set('mode', m);
+  u.searchParams.set('room', r);
+  if (qs.get('did')) u.searchParams.set('did', myId);
+  location.replace(u.pathname + '?' + u.searchParams.toString());
+}
+function lastRoom() { try { return cleanRoom(localStorage.getItem('lw_last_room')); } catch (e) { return ''; } }
+function rememberRoom(r) { try { localStorage.setItem('lw_last_room', r); } catch (e) {} }
+function forgetRoom() { try { localStorage.removeItem('lw_last_room'); } catch (e) {} }
+
+/* =========================================================
+   时钟：主控是唯一时间源
+   ========================================================= */
+let clockOffset = 0;
+let bestRtt = 0;
+let clockReady = false;
+let samples = [];
+const pendingPings = new Map();
+
+function serverNow() { return Date.now() + (mode === 'aud' ? clockOffset : 0); }
+
+function notePong(echo, mt) {
+  const sentAt = pendingPings.get(echo);
+  if (!sentAt) return;
+  pendingPings.delete(echo);
+  const recvAt = now();
+  const rtt = recvAt - sentAt;
+  if (rtt <= 0 || rtt > 5000) return;
+  samples.push({ rtt, off: mt - (sentAt + recvAt) / 2 });
+  if (samples.length > 8) samples.shift();
+  let best = samples[0];
+  for (const s of samples) if (s.rtt < best.rtt) best = s;
+  clockOffset = best.off;
+  bestRtt = best.rtt;
+  clockReady = true;
+  updatePill();
+}
+
+async function syncClock() {
+  if (mode !== 'aud' || !netReady) return;
+  samples = [];
+  for (let i = 0; i < 3; i++) {
+    if (!netReady) return;
+    const t = now();
+    if (pendingPings.size > 12) pendingPings.delete(pendingPings.keys().next().value);
+    pendingPings.set(t, t);
+    uplink({ v: 1, type: 'ping', id: myId, t: t });
+    await sleep(160);
+  }
+  await sleep(700);
+}
+
+/* =========================================================
+   传输层
+   ========================================================= */
+const BROKERS = [
+  { url: 'wss://broker-cn.emqx.io:8084/mqtt',  name: 'EMQX 上海' },
+  { url: 'wss://broker.emqx.io:8084/mqtt',     name: 'EMQX 全球' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt',  name: 'HiveMQ' },
+  { url: 'wss://test.mosquitto.org:8081',      name: 'Mosquitto' },
+];
+const TOPIC = {
+  state: () => 'lightwall/v1/' + room + '/s',
+  up:    () => 'lightwall/v1/' + room + '/u',
+  down:  () => 'lightwall/v1/' + room + '/d',
+};
+
+let client = null;
+let netReady = false;
+let hadConnect = false;
+let brokerBase = 0;
+let brokerIdx = 0;
+let activeBroker = 0;
+let curBroker = '';
+let attemptSeq = 0;
+let currentAttempt = 0;
+let stateGraceUntil = 0;
+let connectCount = 0;
+let disconnectCount = 0;
+
+(function initBrokerBase() {
+  const v = parseInt(qs.get('b'), 10);
+  if (Number.isInteger(v) && v >= 0 && v < BROKERS.length) brokerBase = v;
+})();
+
+function setNetUI(ok, text) {
+  if (els.netDot) els.netDot.className = ok === true ? 'ok' : (ok === false && hadConnect ? 'bad' : '');
+  if (els.netText) els.netText.textContent = text;
+}
+
+function pub(topic, obj, retain) {
+  if (!client || !netReady) return false;
+  try {
+    client.publish(topic, obj === null || obj === undefined ? '' : JSON.stringify(obj),
+      { qos: 0, retain: !!retain });
+    return true;
+  } catch (e) { return false; }
+}
+function uplink(obj) { pub(TOPIC.up(), obj, false); }
+
+function connectTransport() {
+  if (!window.mqtt) { setNetUI(false, '网络组件加载失败，请检查网络后刷新'); return; }
+  if (!room) return;
+
+  const my = ++attemptSeq;
+  currentAttempt = my;
+  const abs = (brokerBase + brokerIdx) % BROKERS.length;
+  const cfg = BROKERS[abs];
+  curBroker = cfg.name;
+  setNetUI(null, '连接服务中…（' + cfg.name + '）');
+
+  let c = null;
+  try {
+    c = mqtt.connect(cfg.url, {
+      clientId: 'lw_' + myId.slice(-12) + '_' + rnd(4),
+      clean: true,
+      keepalive: 60,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000,
+      protocolVersion: 4,
+    });
+  } catch (e) { failover(); return; }
+  client = c;
+
+  const firstTimer = setTimeout(failover, 15000);
+
+  function failover() {
+    if (currentAttempt !== my) return;
+    currentAttempt = 0;
+    clearTimeout(firstTimer);
+    try { c.end(true); } catch (e) {}
+    brokerIdx++;
+    setTimeout(() => { if (currentAttempt === 0) connectTransport(); }, 250);
+  }
+
+  c.on('connect', () => {
+    if (currentAttempt !== my) { try { c.end(true); } catch (e) {} return; }
+    clearTimeout(firstTimer);
+    hadConnect = true;
+    netReady = true;
+    activeBroker = abs;
+    connectCount++;
+    setNetUI(true, '已连接 · ' + cfg.name);
+    if (mode === 'host') refreshJoinInfo();
+    subscribeAll();
+    onTransportReady();
+  });
+
+  c.on('close', () => {
+    if (currentAttempt !== my) return;
+    netReady = false;
+    if (!hadConnect) return;
+    disconnectCount++;
+    setNetUI(false, '连接中断 · 正在重连…');
+    // 连上过就不换线：其它手机都在这里
+  });
+
+  c.on('error', () => { if (!hadConnect) failover(); });
+  c.on('message', onMessage);
+}
+
+function subscribeAll() {
+  if (!client || !room) return;
+  const list = mode === 'host' ? [TOPIC.up(), TOPIC.state()] : [TOPIC.state(), TOPIC.down()];
+  stateGraceUntil = now() + 2500;
+  try {
+    client.subscribe(list, { qos: 0 }, (err) => {
+      if (err) { toast('订阅失败，稍后自动重试'); return; }
+      onSubscribed();
+    });
+  } catch (e) {}
+}
+
+function onSubscribed() {
+  if (mode === 'host') {
+    publishState();
+    startHostLoops();
+    syncHostView();
+  } else if (mode === 'aud') {
+    sendJoin();
+    syncClock();
+    updatePill();
+  }
+}
+
+function onTransportReady() {
+  if (mode === 'host') {
+    publishState();
+    startHostLoops();
+  } else if (mode === 'aud') {
+    sendJoin();
+    syncClock();
+  }
+}
+
+function reconnectNow() {
+  if (!mode || !room) return;
+  try { if (client) client.end(true); } catch (e) {}
+  netReady = false;
+  currentAttempt = 0;
+  connectTransport();
+}
+addEventListener('online', () => { if (!netReady) reconnectNow(); });
+
+/* =========================================================
+   主控状态
+   ========================================================= */
+const MS = {
+  rev: 0,
+  wall: 'light',
+  light: { color: '#ff2d2d', effect: 'steady', speed: 1, bpm: 120, brightness: 1, blackout: false, flashAt: 0 },
+  dan: { items: [] },
+  devices: new Map(),
+  orderHint: [],
+  laneSeq: 0,
+  danSeq: 0,
+};
+const DEVICE_TTL = 20000;
+let hostLoopsOn = false;
+let saveTimer = null;
+const storeKey = () => 'lw_host_v1_' + room;
+
+function loadHostState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(storeKey()) || 'null'); } catch (e) {}
+  if (!saved || typeof saved !== 'object') return;
+  MS.wall = saved.wall === 'danmaku' ? 'danmaku' : 'light';
+  const L = saved.light || {};
+  if (HEX_RE.test(L.color)) MS.light.color = String(L.color).toLowerCase();
+  if (['steady','breathe','flash','wave','rainbow','twinkle','beat'].indexOf(L.effect) >= 0) MS.light.effect = L.effect;
+  MS.light.speed = clamp(+L.speed || 1, 0.3, 3);
+  MS.light.bpm = clamp(Math.round(+L.bpm || 120), 50, 200);
+  MS.light.brightness = clamp(+L.brightness || 1, 0.15, 1);
+  MS.light.blackout = !!L.blackout;
+  if (Array.isArray(saved.order)) MS.orderHint = saved.order.map(cleanId).filter((x) => x).slice(0, 200);
+}
+
+function saveHostState() {
+  try {
+    localStorage.setItem(storeKey(), JSON.stringify({
+      wall: MS.wall, light: MS.light, order: MS.orderHint,
+    }));
+  } catch (e) {}
+}
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveHostState, 600); }
+
+function publicState() {
+  return {
+    v: 1, sid: SID, owner: myId, rev: MS.rev, serverTime: now(),
+    wall: MS.wall,
+    light: {
+      color: MS.light.color, effect: MS.light.effect, speed: MS.light.speed,
+      bpm: MS.light.bpm, brightness: MS.light.brightness,
+      blackout: MS.light.blackout, flashAt: MS.light.flashAt,
+    },
+    dan: { items: MS.dan.items.slice(-12) },
+    slots: Array.from(MS.devices.keys()),
+  };
+}
+
+function publishState() {
+  pub(TOPIC.state(), publicState(), true);
+  saveSoon();
+}
+
+function startHostLoops() {
+  if (hostLoopsOn) return;
+  hostLoopsOn = true;
+
+  setInterval(() => {
+    if (mode !== 'host' || !netReady) return;
+    if (els.hostAlso.checked && MS.devices.has(myId)) MS.devices.get(myId).seen = now();
+    publishState();
+  }, 2000);
+
+  setInterval(() => {
+    if (mode !== 'host') return;
+    let dirty = false;
+    const cut = now() - DEVICE_TTL;
+    MS.devices.forEach((v, k) => { if (v.seen < cut) { MS.devices.delete(k); dirty = true; } });
+    const keep = [];
+    for (const it of MS.dan.items) {
+      if (now() - it.at < it.dur + 2000) keep.push(it);
+    }
+    if (keep.length !== MS.dan.items.length) { MS.dan.items = keep; dirty = true; }
+    if (dirty) { MS.rev++; publishState(); syncHostView(); }
+  }, 3000);
+}
+
+function reorderByHint() {
+  const hint = MS.orderHint || [];
+  const pos = (id) => { const i = hint.indexOf(id); return i < 0 ? 1e9 : i; };
+  const items = Array.from(MS.devices.entries());
+  items.sort((a, b) => pos(a[0]) - pos(b[0]));
+  MS.devices = new Map(items);
+}
+
+function joinDevice(id) {
+  if (!id) return;
+  const cur = MS.devices.get(id);
+  if (cur) { cur.seen = now(); return; }
+  MS.devices.set(id, { seen: now() });
+  if (MS.orderHint.indexOf(id) < 0) MS.orderHint.push(id);
+  reorderByHint();
+  MS.rev++;
+  publishState();
+  syncHostView();
+}
+function leaveDevice(id) {
+  if (MS.devices.delete(id)) { MS.rev++; publishState(); syncHostView(); }
+}
+
+function addDan(text) {
+  const t = String(text == null ? '' : text).replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!t) return false;
+  const lane = MS.laneSeq++ % 5;
+  MS.dan.items.push({ id: 'm' + (++MS.danSeq), text: t, lane: lane, at: now() + 250, dur: 8000 });
+  if (MS.dan.items.length > 12) MS.dan.items.shift();
+  MS.rev++;
+  publishState();
+  syncHostView();
+  return true;
+}
+
+const danRate = new Map();
+function onUplink(m) {
+  if (!m || m.v !== 1) return;
+  const id = cleanId(m.id);
+  if (!id) return;
+  switch (m.type) {
+    case 'join': joinDevice(id); break;
+    case 'hb': {
+      const d = MS.devices.get(id);
+      if (d) d.seen = now();
+      break;
+    }
+    case 'leave': leaveDevice(id); break;
+    case 'ping':
+      pub(TOPIC.down(), { v: 1, type: 'pong', sid: SID, to: id, rt: +m.t || 0, mt: now() }, false);
+      break;
+    case 'dan': {
+      const last = danRate.get(id) || 0;
+      if (now() - last < 1200) break;   // 每人 1.2 秒一条
+      danRate.set(id, now());
+      addDan(m.text);
+      break;
+    }
+    default: break;
+  }
+}
+
+/* =========================================================
+   观众状态
+   ========================================================= */
+let S = null;
+let joined = false;
+let lastStateAt = 0;
+let stateCount = 0;
+let lastStateAttempt = 0;
+let discoverAt = 0;
+
+function slotIndex() { return S ? S.slots.indexOf(myId) : -1; }
+
+function applyState(next) {
+  const prevSid = S ? S.sid : null;
+  S = next;
+  lastStateAt = now();
+  stateCount++;
+  if (mode === 'aud' && !clockReady && Number.isFinite(next.serverTime)) {
+    clockOffset = next.serverTime - Date.now();
+  }
+  if (prevSid !== null && next.sid !== prevSid) { /* 主控重启 */ }
+  if (mode === 'host') syncHostView();
+  else { syncMembership(); updatePill(); renderFrame(); }
+}
+
+function sendJoin() {
+  if (!netReady) return;
+  joined = true;
+  uplink({ v: 1, type: 'join', id: myId });
+}
+function sendLeave() {
+  if (!joined) return;
+  joined = false;
+  uplink({ v: 1, type: 'leave', id: myId });
+}
+function syncMembership() {
+  if (mode !== 'aud' || !netReady || !S) return;
+  if (!joined || S.slots.indexOf(myId) < 0) sendJoin();
+}
+
+setInterval(() => {
+  if (!netReady) return;
+  if (mode === 'aud') {
+    if (joined && S && S.slots.indexOf(myId) >= 0) uplink({ v: 1, type: 'hb', id: myId });
+  } else if (mode === 'host' && els.hostAlso.checked && MS.devices.has(myId)) {
+    MS.devices.get(myId).seen = now();
+  }
+}, 4000);
+
+setInterval(() => { if (mode === 'aud' && netReady) syncClock(); }, 12000);
+setInterval(updatePill, 1500);
+
+/* 观众：没收到过状态时轮换线路找主控；收到过后只重连不换线 */
+setInterval(() => {
+  if (mode !== 'aud' || !netReady) return;
+  if (!discoverAt) discoverAt = now();
+  if (stateCount === 0) {
+    if (now() - discoverAt < 15000) return;
+    discoverAt = now();
+    brokerIdx++;
+    if (brokerIdx >= BROKERS.length) brokerIdx = 0;
+    reconnectNow();
+    return;
+  }
+  if (now() - lastStateAt < 20000) return;
+  if (now() - lastStateAttempt < 30000) return;
+  lastStateAttempt = now();
+  reconnectNow();
+}, 5000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  poke();
+  if (!netReady) reconnectNow();
+  if (mode === 'aud') {
+    syncClock();
+    keepAwake(true);
+    if (S && S.slots.indexOf(myId) < 0) sendJoin();
+    renderFrame();
+  }
+});
+
+addEventListener('pagehide', () => {
+  if (mode === 'host') saveHostState();
+  else if (joined) uplink({ v: 1, type: 'leave', id: myId });
+});
+
+addEventListener('pageshow', (ev) => {
+  if (!ev.persisted || !mode || !room) return;
+  reconnectNow();
+  renderFrame();
+});
+
+/* =========================================================
+   消息路由
+   ========================================================= */
+function onMessage(topic, payload) {
+  if (!topic || !room) return;
+  let m = null;
+  try { m = JSON.parse(payload.toString()); } catch (e) { return; }
+  if (!m || typeof m !== 'object' || m.v !== 1) return;
+
+  if (topic === TOPIC.up()) { onUplink(m); return; }
+  if (topic === TOPIC.down()) {
+    if (m.type === 'pong' && m.to === myId) notePong(m.rt, m.mt);
+    return;
+  }
+  if (topic === TOPIC.state()) {
+    if (mode === 'host') return;   // 自己的快照
+    lastStateAt = now();
+    applyState(m);
+  }
+}
+
+/* =========================================================
+   渲染：应援灯
+   ========================================================= */
+function hash01(n) {
+  n = (n ^ 61) ^ (n >>> 16);
+  n = (n + (n << 3)) | 0;
+  n = n ^ (n >>> 4);
+  n = Math.imul(n, 0x27d4eb2d);
+  n = n ^ (n >>> 15);
+  return (n >>> 0) / 4294967296;
+}
+
+function lightStyle(st, t, slot) {
+  let color = st.color || '#ffffff';
+  let bri = clamp(st.brightness == null ? 1 : st.brightness, 0.15, 1);
+  if (st.blackout) return { color: '#000000', bri: 1 };
+  const sp = clamp(st.speed || 1, 0.3, 3);
+  const eff = st.effect || 'steady';
+
+  if (eff === 'breathe') {
+    const period = 2600 / sp;
+    const ph = mod(t / period + slot * 0.06, 1);
+    bri *= 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(ph * Math.PI * 2));
+  } else if (eff === 'flash') {
+    const period = 760 / sp;
+    const on = mod(t, period) < period * 0.46;
+    bri *= on ? 1 : 0.07;
+  } else if (eff === 'wave') {
+    const period = 2000 / sp;
+    const ph = mod(t / period + slot * 0.16, 1);
+    bri *= 0.22 + 0.78 * (0.5 + 0.5 * Math.cos(ph * Math.PI * 2));
+  } else if (eff === 'rainbow') {
+    const hue = mod(t / 11 + slot * 47, 360);
+    color = 'hsl(' + hue.toFixed(0) + ',95%,55%)';
+  } else if (eff === 'twinkle') {
+    const beat = Math.floor(t / 260);
+    const r = hash01(Math.imul(beat, 31) + Math.imul(slot + 1, 977));
+    bri *= 0.2 + 0.8 * r;
+  } else if (eff === 'beat') {
+    const period = 60000 / clamp(st.bpm || 120, 50, 200);
+    const ph = mod(t, period) / period;
+    bri *= ph < 0.2 ? 1 : 0.2;
+  }
+  return { color: color, bri: clamp(bri, 0, 1) };
+}
+
+/* =========================================================
+   渲染：弹幕墙
+   ========================================================= */
+const danPool = new Map();
+let danFont = 20;
+let safeTop = 0;
+
+function readSafeTop() {
+  try {
+    safeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+  } catch (e) { safeTop = 0; }
+}
+
+function danLaneY(lane, W) {
+  const fs = danFont;
+  const base = 10 + safeTop + Math.round(W * 0.02);
+  return base + lane * Math.round(fs * 1.55);
+}
+
+function renderDanmaku(t, st) {
+  els.lightBg.style.background = '#000';
+  els.lightBg.style.filter = 'none';
+  els.danLayer.style.display = 'block';
+  const W = els.stage.clientWidth || innerWidth;
+  danFont = clamp(Math.round(W * 0.055), 15, 34);
+  els.danLayer.style.fontSize = danFont + 'px';
+
+  const items = (st && st.dan && st.dan.items) || [];
+  const seen = new Set();
+  for (const it of items) {
+    const p = (t - it.at) / it.dur;
+    if (p < 0 || p > 1) continue;
+    seen.add(it.id);
+    let sp = danPool.get(it.id);
+    if (!sp) {
+      sp = document.createElement('span');
+      sp.textContent = it.text;
+      els.danLayer.appendChild(sp);
+      danPool.set(it.id, sp);
+    }
+    if (sp.dataset.fs !== String(danFont)) {
+      sp.style.fontSize = danFont + 'px';
+      sp.dataset.fs = String(danFont);
+      sp.dataset.tw = String(sp.offsetWidth || 80);
+    }
+    const tw = +sp.dataset.tw || 80;
+    const x = W - p * (W + tw);
+    sp.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + danLaneY(it.lane, W) + 'px,0)';
+  }
+  for (const [id, sp] of danPool) {
+    if (!seen.has(id)) { sp.remove(); danPool.delete(id); }
+  }
+}
+
+function clearDanLayer() {
+  for (const [, sp] of danPool) sp.remove();
+  danPool.clear();
+  els.danLayer.style.display = 'none';
+}
+
+/* =========================================================
+   渲染：总入口
+   ========================================================= */
+let lastKey = '';
+function renderFrame() {
+  if (mode === 'aud' && !S) {
+    els.lightBg.style.background = '#000';
+    els.flash.style.opacity = '0';
+    els.offlineHint.hidden = false;
+    els.offlineHint.textContent = netReady ? '等待主控开始…' : '正在连接服务…';
+    els.sendBtn.hidden = true;
+    clearDanLayer();
+    return;
+  }
+  els.offlineHint.hidden = true;
+
+  const st = (mode === 'host') ? MS : S;
+  if (!st) return;
+  const t = serverNow();
+  const slot = (mode === 'host') ? Math.max(0, Array.from(MS.devices.keys()).indexOf(myId)) : slotIndex();
+
+  if (st.wall === 'danmaku') {
+    els.danLayer.style.display = 'block';
+    renderDanmaku(t, st);
+  } else {
+    clearDanLayer();
+    const L = lightStyle(st.light, t, slot);
+    els.lightBg.style.background = L.color;
+    els.lightBg.style.filter = 'brightness(' + L.bri.toFixed(3) + ')';
+  }
+
+  if (mode === 'aud') {
+    els.sendBtn.hidden = !(S && S.wall === 'danmaku');
+    if (els.sendBtn.hidden) closeSendPanel();
+  }
+
+  // 全场闪（与灯光/弹幕叠加）
+  const fa = st.light && st.light.flashAt ? st.light.flashAt : 0;
+  const age = t - fa;
+  if (fa && age >= 0 && age < 1200) {
+    els.flash.style.opacity = (1 - age / 1200).toFixed(3);
+  } else {
+    els.flash.style.opacity = '0';
+  }
+}
+
+/* =========================================================
+   观众 UI
+   ========================================================= */
+function updatePill() {
+  if (mode !== 'aud') return;
+  els.statusPill.hidden = false;
+  if (!S) { els.statusPill.textContent = netReady ? '等待主控…' : '连接服务…'; return; }
+  const stale = now() - lastStateAt > 9000;
+  if (stale) { els.statusPill.textContent = '主控离线 · 灯光保持'; return; }
+  const s = slotIndex();
+  const rtt = clockReady ? ' · ' + Math.round(bestRtt) + 'ms' : '';
+  els.statusPill.textContent = (s >= 0 ? '第 ' + (s + 1) + ' 盏' : '未入列') + rtt;
+}
+
+let idleTimer = null;
+function poke() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add('idle'), 4000);
+}
+
+function openSendPanel() {
+  els.sendPanel.hidden = false;
+  els.danInputA.value = '';
+  setTimeout(() => { try { els.danInputA.focus(); } catch (e) {} }, 50);
+}
+function closeSendPanel() { els.sendPanel.hidden = true; }
+
+function sendDanFromAudience() {
+  const text = String(els.danInputA.value || '').trim();
+  if (!text) { toast('先写点什么'); return; }
+  if (!netReady) { toast('网络未连接'); return; }
+  uplink({ v: 1, type: 'dan', id: myId, text: text.slice(0, 40) });
+  closeSendPanel();
+  toast('已发送');
+}
+
+/* =========================================================
+   主控 UI
+   ========================================================= */
+function syncHostView() {
+  if (mode !== 'host') return;
+  const L = MS.light;
+  els.roomCode.textContent = room || '------';
+  els.audCount.textContent = MS.devices.size + ' 盏';
+  els.modeLight.classList.toggle('on', MS.wall === 'light');
+  els.modeDan.classList.toggle('on', MS.wall === 'danmaku');
+  els.colorPick.value = L.color;
+  els.effectSel.value = L.effect;
+  els.speed.value = Math.round(L.speed * 100);
+  els.speedVal.textContent = L.speed.toFixed(1) + '×';
+  els.bpm.value = L.bpm;
+  els.bpmVal.textContent = L.bpm + ' BPM';
+  els.bri.value = Math.round(L.brightness * 100);
+  els.briVal.textContent = Math.round(L.brightness * 100) + '%';
+
+  Array.from(els.colors.children).forEach((b) => {
+    b.classList.toggle('on', (b.dataset.c || '').toLowerCase() === L.color);
+  });
+}
+
+function refreshJoinInfo() {
+  const origin = location.origin;
+  const usable = origin && origin !== 'null' && /^https?:/.test(origin);
+  if (!usable) {
+    els.linkBox.textContent = '本地文件方式打开，无法生成扫码链接；请让观众手动输入房间号。';
+    els.qrBox.innerHTML = '';
+    return;
+  }
+  const url = origin + location.pathname + '?mode=aud&room=' + room + '&b=' + activeBroker;
+  els.linkBox.textContent = '加入链接：' + url;
+  if (!window.QRCode) return;
+  try {
+    els.qrBox.innerHTML = '';
+    if (window.QRCode.toCanvas) {
+      const cv = document.createElement('canvas');
+      els.qrBox.appendChild(cv);
+      window.QRCode.toCanvas(cv, url, { width: 116, margin: 1, color: { dark: '#000000', light: '#ffffff' } },
+        (err) => { if (err) els.qrBox.innerHTML = ''; });
+    } else {
+      new window.QRCode(els.qrBox, { text: url, width: 116, height: 116, correctLevel: window.QRCode.CorrectLevel.M });
+    }
+  } catch (e) {}
+}
+
+function hostChange(fn) {
+  fn();
+  MS.rev++;
+  publishState();
+  syncHostView();
+  renderFrame();
+}
+
+/* 主控控件 */
+els.modeLight.addEventListener('click', () => hostChange(() => { MS.wall = 'light'; }));
+els.modeDan.addEventListener('click', () => hostChange(() => { MS.wall = 'danmaku'; }));
+els.colors.addEventListener('click', (ev) => {
+  const b = ev.target.closest ? ev.target.closest('.chip') : null;
+  if (!b) return;
+  hostChange(() => { MS.light.color = b.dataset.c; MS.light.blackout = false; });
+});
+els.colorPick.addEventListener('input', () => hostChange(() => { MS.light.color = els.colorPick.value; MS.light.blackout = false; }));
+els.effectSel.addEventListener('change', () => hostChange(() => { MS.light.effect = els.effectSel.value; }));
+els.speed.addEventListener('input', () => hostChange(() => { MS.light.speed = (+els.speed.value) / 100; }));
+els.bpm.addEventListener('input', () => hostChange(() => { MS.light.bpm = +els.bpm.value; }));
+els.bri.addEventListener('input', () => hostChange(() => { MS.light.brightness = (+els.bri.value) / 100; }));
+els.flashBtn.addEventListener('click', () => hostChange(() => { MS.light.flashAt = now(); }));
+els.blackBtn.addEventListener('click', () => hostChange(() => { MS.light.blackout = true; }));
+els.onBtn.addEventListener('click', () => hostChange(() => { MS.light.blackout = false; }));
+els.danSendH.addEventListener('click', () => {
+  if (addDan(els.danInputH.value)) { els.danInputH.value = ''; toast('已上墙'); }
+});
+els.danInputH.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') els.danSendH.click(); });
+els.danClearH.addEventListener('click', () => hostChange(() => { MS.dan.items = []; }));
+els.hostAlso.addEventListener('change', () => {
+  if (els.hostAlso.checked) { MS.devices.set(myId, { seen: now() }); }
+  else { MS.devices.delete(myId); }
+  MS.rev++; publishState(); syncHostView(); layout(); renderFrame();
+});
+els.hidePanelBtn.addEventListener('click', () => { els.hostUI.dataset.collapsed = '1'; layout(); poke(); });
+els.hostGear.addEventListener('click', () => { els.hostUI.dataset.collapsed = ''; layout(); });
+els.copyBtn.addEventListener('click', async () => {
+  const url = els.linkBox.textContent.replace('加入链接：', '');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+    else {
+      const ta = document.createElement('textarea'); ta.value = url;
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    toast('链接已复制');
+  } catch (e) { toast('复制失败，请长按链接'); }
+});
+els.endBtn.addEventListener('click', () => {
+  if (!confirm('结束这场灯墙？')) return;
+  pub(TOPIC.state(), '', true);
+  saveHostState(); forgetRoom();
+  setTimeout(() => { location.href = location.pathname; }, 300);
+});
+
+/* 观众控件 */
+els.stage.addEventListener('pointerdown', poke);
+els.stage.addEventListener('click', () => {
+  if (mode !== 'aud') return;
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!fsEl) {
+    const fn = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+    if (fn) { try { const p = fn.call(document.documentElement); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+  poke();
+});
+els.sendBtn.addEventListener('click', (ev) => { ev.stopPropagation(); poke(); openSendPanel(); });
+els.danCloseA.addEventListener('click', closeSendPanel);
+els.danSendA.addEventListener('click', sendDanFromAudience);
+els.danInputA.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') els.danSendA.click(); });
+els.sendPanel.addEventListener('click', (ev) => { if (ev.target === els.sendPanel) closeSendPanel(); });
+
+/* =========================================================
+   布局 / 常亮 / 主循环
+   ========================================================= */
+function layout() {
+  const isHost = mode === 'host';
+  const isAud = mode === 'aud';
+  const also = isHost && !!els.hostAlso.checked;
+  const collapsed = also && els.hostUI.dataset.collapsed === '1';
+
+  els.choose.hidden = mode !== null;
+  els.stage.hidden = !(isAud || also);
+  els.statusPill.hidden = !isAud;
+  els.sendBtn.hidden = !isAud;
+  els.hostUI.hidden = !(isHost && !collapsed);
+  els.hostUI.classList.toggle('asOverlay', also);
+  els.hostGear.style.display = collapsed ? 'block' : 'none';
+  els.hidePanelBtn.hidden = !also;
+}
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release(); wakeLock = null;
+    }
+  } catch (e) {}
+}
+
+let lastFrameAt = 0;
+function frame() {
+  lastFrameAt = Date.now();
+  renderFrame();
+}
+function tick() {
+  requestAnimationFrame(tick);
+  frame();
+}
+setInterval(() => { if (Date.now() - lastFrameAt > 300) frame(); }, 120);   // 后台兜底
+
+function randomRoom() {
+  let r = '';
+  for (let i = 0; i < 6; i++) r += Math.floor(Math.random() * 10);
+  return r;
+}
+
+/* =========================================================
+   启动
+   ========================================================= */
+function boot(libsOk) {
+  readSafeTop();
+  if (!libsOk) {
+    const msg = '网络组件加载失败，请检查网络后刷新';
+    els.netLine.textContent = msg;
+    els.statusPill.hidden = false;
+    els.statusPill.textContent = msg;
+    layout();
+    return;
+  }
+
+  if (mode === 'host') {
+    if (!room) room = lastRoom() || randomRoom();
+    rememberRoom(room);
+    const u = new URL(location.href);
+    u.searchParams.set('mode', 'host');
+    u.searchParams.set('room', room);
+    try { history.replaceState(null, '', u.pathname + '?' + u.searchParams.toString()); } catch (e) {}
+
+    loadHostState();
+    els.hostAlso.checked = false;
+    layout();
+    syncHostView();
+    refreshJoinInfo();
+    connectTransport();
+    keepAwake(true);
+  } else if (mode === 'aud') {
+    layout();
+    connectTransport();
+    keepAwake(true);
+  } else {
+    layout();
+    els.netLine.textContent = '无需安装 · 各手机联网即可';
+  }
+  poke();
+  requestAnimationFrame(tick);
+}
+
+els.btnHost.addEventListener('click', () => enterRoom(room || lastRoom() || randomRoom(), 'host'));
+els.btnAud.addEventListener('click', () => { els.joinRow.hidden = false; els.roomInput.focus(); });
+els.btnJoin.addEventListener('click', () => {
+  const r = cleanRoom(els.roomInput.value);
+  els.roomInput.value = r;
+  if (r.length < 4) { els.roomInput.placeholder = '至少 4 位数字'; return; }
+  enterRoom(r, 'aud');
+});
+els.roomInput.addEventListener('input', () => { els.roomInput.value = cleanRoom(els.roomInput.value); });
+els.roomInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') els.btnJoin.click(); });
+
+addEventListener('resize', () => { readSafeTop(); renderFrame(); });
+
+async function start() {
+  const qrTask = window.__loadScript(QR_CDNS).catch(() => null);
+  let ok = false;
+  try { await window.__loadScript(MQTT_CDNS); ok = true; }
+  catch (e) {
+    await sleep(1200);
+    try { await window.__loadScript(MQTT_CDNS); ok = true; } catch (e2) {}
+  }
+  boot(ok);
+  qrTask.then(() => { if (mode === 'host') refreshJoinInfo(); });
+}
+
+/* 调试 / 自动化观测 */
+window.__wall = function () {
+  const d = mode === 'host' ? MS : S;
+  return {
+    mode: mode, room: room, myId: myId, netReady: netReady, broker: curBroker,
+    wall: d ? d.wall : null, slot: mode === 'aud' ? slotIndex() : -1,
+    clockReady: clockReady, rtt: bestRtt, connects: connectCount, disconnects: disconnectCount,
+    devices: MS.devices.size,
+    light: d ? d.light : null,
+    danCount: d && d.dan ? d.dan.items.length : 0,
+    stateAgo: mode === 'aud' && lastStateAt ? now() - lastStateAt : 0,
+  };
+};
+window.__wall.tick = function () { renderFrame(); return true; };
+window.__wall.reconnect = function () { reconnectNow(); return true; };
+window.__wall.send = function (t) { return addDan(t); };
+
+start();
+})();
+</script>
+</body>
+</html>
