@@ -3,6 +3,8 @@
 现场的每一台手机，都是一盏灯 / 一块弹幕屏。一台手机当**主控**，其余手机扫码加入，
 全场灯色、节奏、弹幕由主控统一控制。
 
+> 版本 **1.0.0** · 作者 **feifeigongzhu123** · © 2026
+
 - 单文件网页，零安装、零注册、零服务器
 - 各手机只要联网即可，不必同一 Wi-Fi
 - 两种模式：**应援灯**（同色 / 呼吸 / 闪烁 / 波浪 / 彩虹 / 节拍）与**弹幕墙**（观众手机发弹幕上墙）
@@ -65,6 +67,12 @@
 - [mqtt.js](https://github.com/mqttjs/MQTT.js)（MIT）
 - [qrcode](https://github.com/soldair/node-qrcode) / [qrcodejs](https://github.com/davidshimjs/qrcodejs)（MIT）
 - 公共代理：EMQX / HiveMQ / Eclipse Mosquitto
+
+## 版本与作者
+
+- 作者：**feifeigongzhu123**
+- 当前版本：**1.0.0**（见 `VERSION`、`CHANGELOG.md`）
+- 版权：© 2026 feifeigongzhu123
 
 ## 许可
 

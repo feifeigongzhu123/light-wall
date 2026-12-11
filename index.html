@@ -7,6 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
+<meta name="author" content="feifeigongzhu123">
+<meta name="version" content="1.0.0">
 <title>灯墙 · 应援灯 / 弹幕墙</title>
 <script>
 /* 依赖按 CDN 顺序串行加载；任一成功即可，全部失败才报错。 */
@@ -142,6 +144,8 @@ window.__loadScript = function (urls, timeoutMs) {
     border-radius: 10px; padding: 10px; font-size: 19px; text-align: center; letter-spacing: 4px;
   }
   #netLine { color: #6b7078; font-size: 12px; min-height: 18px; }
+  #brandLine { color: #4b5058; font-size: 11.5px; margin-top: 8px; letter-spacing: .3px; }
+  #brandFoot { text-align: center; color: #4b5058; font-size: 11.5px; margin: 4px 0 12px; letter-spacing: .3px; }
 
   /* ---------- 主控面板 ---------- */
   #hostUI {
@@ -227,6 +231,7 @@ window.__loadScript = function (urls, timeoutMs) {
       <button class="btn primary" id="btnJoin">加入</button>
     </div>
     <div id="netLine">选择身份后开始</div>
+    <div id="brandLine">灯墙 v1.0.0 · 作者 feifeigongzhu123</div>
   </div>
 
   <!-- ========== 主控面板 ========== -->
@@ -326,6 +331,8 @@ window.__loadScript = function (urls, timeoutMs) {
       </div>
       <div class="hint">勾选后可收起面板，把主控手机也当一盏灯/一块弹幕屏。</div>
     </div>
+
+    <div id="brandFoot">灯墙 v1.0.0 · 作者 feifeigongzhu123</div>
   </div>
 
   <button id="hostGear">⚙</button>
@@ -342,6 +349,8 @@ const now = () => Date.now();
 const rnd = (n) => Math.random().toString(36).slice(2, 2 + n);
 const mod = (n, m) => ((n % m) + m) % m;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const APP_VERSION = '1.0.0';
+const APP_AUTHOR = 'feifeigongzhu123';
 
 const els = {};
 ['stage', 'lightBg', 'danLayer', 'flash', 'offlineHint', 'statusPill', 'sendBtn',
@@ -1285,6 +1294,7 @@ async function start() {
 window.__wall = function () {
   const d = mode === 'host' ? MS : S;
   return {
+    version: APP_VERSION, author: APP_AUTHOR,
     mode: mode, room: room, myId: myId, netReady: netReady, broker: curBroker,
     wall: d ? d.wall : null, slot: mode === 'aud' ? slotIndex() : -1,
     clockReady: clockReady, rtt: bestRtt, connects: connectCount, disconnects: disconnectCount,
